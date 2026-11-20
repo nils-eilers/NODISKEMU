@@ -158,7 +158,9 @@ void lcd_update_disk_status(void) {
              1) - 8);
          i++)
     {
-      if (error_buffer[i] == 13) visible = false;
+      /* Blank after the end of the message. Code 0 must not be drawn:
+       * it is a user-defined character (part of the splash logo). */
+      if (error_buffer[i] == 13 || error_buffer[i] == 0) visible = false;
       lcd_putc(visible ? error_buffer[i] : ' ');
     }
   }
