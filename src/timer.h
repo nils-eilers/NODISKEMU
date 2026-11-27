@@ -68,8 +68,12 @@ static inline tick_t getticks(void) {
  * wouldn't care). Gcc is currently neither.
  * (">=0" refers to the time_after_eq macro which wasn't copied)
  */
+/* Take the difference in tick_t width first and only then read it as
+ * signed. Casting a and b to stick_t separately is only correct where int
+ * is as wide as tick_t (AVR); with 16-bit ticks and a 32-bit int (RP2350)
+ * a limit beyond tick 32767 looked expired at once. */
 #define time_after(a,b)         \
-         ((stick_t)(b) - (stick_t)(a) < 0)
+         ((stick_t)((tick_t)(b) - (tick_t)(a)) < 0)
 #define time_before(a,b)        time_after(b,a)
 
 
