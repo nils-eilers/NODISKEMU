@@ -636,13 +636,13 @@ static void md_load(uint8_t prev_address) {
   if (max_part == 0 || partition[0].fop != &fatops)
     return;
 
-  partition[0].fatfs->curr_dir = 0;
-  res = f_open(partition[0].fatfs, &fh, name, FA_READ | FA_OPEN_EXISTING);
+  part_fatfs(0)->curr_dir = 0;
+  res = f_open(part_fatfs(0), &fh, name, FA_READ | FA_OPEN_EXISTING);
   if (res != FR_OK) {
     /* md_edit_save was interrupted between deleting the old file */
     /* and renaming the new one, which was complete at that point    */
     uint8_t tmpname[] = MD_TEMP_FILE;
-    res = f_open(partition[0].fatfs, &fh, tmpname, FA_READ | FA_OPEN_EXISTING);
+    res = f_open(part_fatfs(0), &fh, tmpname, FA_READ | FA_OPEN_EXISTING);
     if (res != FR_OK)
       return;
   }

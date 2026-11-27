@@ -39,6 +39,18 @@
 /* FatFs volume structures, partition[].fatfs points into this array */
 extern FATFS fatvol[CONFIG_MAX_VOLUMES];
 
+/* FatFs volume of a partition. Only multi-drive configurations let several
+   partitions share a volume; without it partition n is volume n and the
+   pointer in partition_t is not needed. */
+#ifdef CONFIG_MULTIDRIVE
+#  define part_fatfs(p) (partition[p].fatfs)
+#else
+#  if CONFIG_MAX_VOLUMES != CONFIG_MAX_PARTITIONS
+#    error CONFIG_MAX_VOLUMES needs CONFIG_MULTIDRIVE
+#  endif
+#  define part_fatfs(p) (&fatvol[p])
+#endif
+
 extern partition_t partition[CONFIG_MAX_PARTITIONS];
 extern uint8_t current_part;
 extern uint8_t max_part;
