@@ -1226,8 +1226,11 @@ uint8_t fat_getdirlabel(path_t *path, uint8_t *label) {
     }
   }
 
-  if (*name)
-    memcpy(label, name, ustrlen(name));
+  /* the label has CBM_NAME_LENGTH characters, a long name may be longer */
+  if (*name) {
+    uint8_t len = ustrlen(name);
+    memcpy(label, name, len > CBM_NAME_LENGTH ? CBM_NAME_LENGTH : len);
+  }
 
   if (res == FR_OK)
     return 0;
