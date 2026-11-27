@@ -34,12 +34,12 @@
 #define MD_NO_DEVICE     0xff
 
 /* Name of the configuration file in the root directory of the card */
-#define MD_CONFIG_FILE   "PETSD.CFG"
-#define MD_TEMP_FILE     "PETSD.TMP"   /* used while rewriting it */
+#define MD_CONFIG_FILE   "NODISKEMU.CFG"
+#define MD_TEMP_FILE     "NODISKEMU.TMP" /* used while rewriting it */
 
 typedef struct {
   uint8_t address;            /* bus address, 0 = entry unused       */
-  uint8_t file_address;       /* address as written in PETSD.CFG     */
+  uint8_t file_address;       /* address as written in NODISKEMU.CFG     */
   uint8_t slot[MD_DRIVES];    /* partition[] index per drive or NO_SLOT */
   uint8_t err_code;           /* saved error channel state while the */
   uint8_t err_track;          /*   device is not addressed            */
@@ -69,10 +69,10 @@ void md_select(uint8_t idx);
 /* Returns 0 if successful, 1 if the address is invalid or in use       */
 uint8_t md_set_address(uint8_t addr);
 
-/* XW: store an address change of the current device in PETSD.CFG */
+/* XW: store an address change of the current device in NODISKEMU.CFG */
 void md_store_address(void);
 
-/* ---- editing PETSD.CFG (drives menu, XW) ---- */
+/* ---- editing NODISKEMU.CFG (drives menu, XW) ---- */
 
 #define MD_PATH_MAX      128   /* path storage per drive line incl. 0 */
 #define MD_PATH_LIMIT    112   /* longest path that fits a line:     */
@@ -92,12 +92,12 @@ typedef struct {
   uint8_t *path;         /* ASCII path, needed for new and MDE_NEWPATH */
 } md_edit_t;
 
-/* Read the drive lines of PETSD.CFG into tab, whose path pointers must  */
+/* Read the drive lines of NODISKEMU.CFG into tab, whose path pointers must  */
 /* point to MD_PATH_MAX bytes each. Returns the number of lines read,    */
 /* *exists tells if the file exists. Uses the command buffer.           */
 uint8_t md_edit_load(md_edit_t *tab, uint8_t max, uint8_t *exists);
 
-/* Write PETSD.CFG with the changes in tab via PETSD.TMP.          */
+/* Write NODISKEMU.CFG with the changes in tab via NODISKEMU.TMP.          */
 /* Returns 0 if successful, otherwise the error channel is set.    */
 uint8_t md_edit_save(md_edit_t *tab, uint8_t count, uint8_t create);
 

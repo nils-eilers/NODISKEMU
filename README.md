@@ -264,7 +264,7 @@ There are up to three ways to change the device address:
 1. U0 command (see there)
 2. Hardware (jumper or switches)
 3. LCD menu system
-4. PETSD.CFG, see "Multiple drives" below
+4. NODISKEMU.CFG, see "Multiple drives" below
 
 Hardware jumpers are only read after power-on, a reset or power
 cycle is required to apply any changes.
@@ -350,13 +350,13 @@ one SD card. Each drive points to a directory or to a disk image.
 Without a configuration file nothing changes: the device behaves like a
 single drive at the address stored in the EEPROM.
 
-### PETSD.CFG ###
+### NODISKEMU.CFG ###
 
-The drives are configured in the text file `PETSD.CFG` in the root
+The drives are configured in the text file `NODISKEMU.CFG` in the root
 directory of the card, one line per drive:
 
 ```
-# petSD+ drives
+# NODISKEMU drives
 8:0  = /
 8:1  = /GAMES
 9:0  = /WORK
@@ -370,24 +370,30 @@ Rules:
 - Addresses 4 to 30, drive 0 or 1, at most 4 devices.
 - A device needs drive 0, a line for drive 1 makes it a dual drive.
 - The path starts at the root directory of the card and names a
-  directory or a disk image. Upper and lower case do not matter, the
-  maximum length is 112 characters.
-- Names longer than 16 characters must be given as 8.3 short name,
-  e.g. `/COLLEC~1`.
+  directory or a disk image. Names are written as a PC shows them,
+  long names in full, e.g. `/My Collection/Waterloo2-Language-1.d64`.
+  Upper and lower case do not matter, the maximum length is 112
+  characters. Wildcards are not possible.
+- 8.3 short names like `/COLLEC~1` still work, but should not be used:
+  they depend on the order in which the files were created and on the
+  operating system, so a restored backup of the card can silently point
+  to a different directory.
+- A path to a file that is neither a directory nor a disk image is
+  rejected like a missing path.
 - Every line that does not match this pattern is a comment, usually
   starting with `#`. A comment after a path is not possible, it would
   become part of the path.
 - If a drive is listed twice, the first line counts.
 - The file is read at power-on and after every card change.
 
-If the path of drive 1 does not exist, that drive reports
+If the path of drive 1 does not exist or is rejected, that drive reports
 `74,DRIVE NOT READY`. If the path of drive 0 does not exist, the whole
 device is missing. If no device is usable, the legacy single drive mode
 with the EEPROM address is used.
 
 ### Drive numbers ###
 
-With `PETSD.CFG` active, the number in front of the colon is the drive
+With `NODISKEMU.CFG` active, the number in front of the colon is the drive
 number of the addressed device, not a partition number:
 
 | Command                 | Meaning                                   |
@@ -409,17 +415,17 @@ addresses needs the computer in between.
 `CD1:GAMES`, `CD1/GAMES/ACTION/`, `CD1//` (root of the card),
 `CD1:_` (left arrow, one level up). Without a number they work on drive 0. Each drive
 keeps its own current directory until the next card change or reset,
-`PETSD.CFG` is not changed by `CD`.
+`NODISKEMU.CFG` is not changed by `CD`.
 
 ### Changing addresses ###
 
 - `U0>` and `M-W 119` change the address of the addressed device
   (both drives) until the next card change or reset. An address that is
   already taken or outside 4..30 is rejected with `30,SYNTAX ERROR`.
-- `XW` stores the settings in the EEPROM as before. With `PETSD.CFG`
+- `XW` stores the settings in the EEPROM as before. With `NODISKEMU.CFG`
   active, it also writes the new address of the addressed device into
   the file. Only the address field of the lines of that device changes,
-  everything else stays as it is. The file is written to `PETSD.TMP`
+  everything else stays as it is. The file is written to `NODISKEMU.TMP`
   first and then renamed.
 
 ### LCD menu ###
@@ -427,11 +433,12 @@ keeps its own current directory until the next card change or reset,
 The main menu entry "Configure drives" replaces "Change device number".
 It lists all drives and allows to add and remove devices and drive 1,
 to change addresses and to choose a directory or disk image with a file
-browser. "Save and exit" writes `PETSD.CFG` line by line, own comments
-and blank lines are kept. Without `PETSD.CFG`, changing only the address
+browser, which writes long names in full. "Save and exit" writes
+`NODISKEMU.CFG` line by line, own comments and blank lines are kept.
+Without `NODISKEMU.CFG`, changing only the address
 stores it in the EEPROM as before and no file is created.
 
-With `PETSD.CFG` active, "Browse files" first asks for the drive to
+With `NODISKEMU.CFG` active, "Browse files" first asks for the drive to
 browse.
 
 ### Card change ###
@@ -1097,7 +1104,7 @@ configuration was saved. You can think of this feature as
 changing the meaning of one specific setting of the jumpers
 to a different address if this sounds logical enough to you.
 
-With a PETSD.CFG active, XW also writes the new address of the
+With a NODISKEMU.CFG active, XW also writes the new address of the
 addressed device into that file, see "Multiple drives".
 
 The "hardware overrides software overrides hardware" priority

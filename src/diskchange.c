@@ -264,7 +264,8 @@ static uint8_t create_changelist(path_t *path, uint8_t *filename) {
         /* write the name of disk image to file */
         found = 1;
 
-        if (ops_scratch[0] != 0)
+        /* the name as listed: long names only up to 20 characters */
+        if (ops_scratch[0] != 0 && ustrlen(ops_scratch) <= CBM_NAME_LENGTH+4)
           name = ops_scratch;
         else
           name = finfo.fname;

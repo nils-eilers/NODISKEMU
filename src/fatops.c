@@ -1215,7 +1215,8 @@ uint8_t fat_getdirlabel(path_t *path, uint8_t *label) {
         if(finfo.fname[0] == '\0')
           break;
         if (finfo.clust == path->dir.fat) {
-          if(!*name)
+          /* long names as in directory listings: up to 20 characters */
+          if(!*name || ustrlen(name) > CBM_NAME_LENGTH+4)
             name = finfo.fname;
           else
             asc2pet(name);

@@ -145,7 +145,13 @@ typedef struct buffer_s {
 extern dh_t matchdh;         /// Directory handle used in file matching
 extern buffer_t buffers[];   /// Simplifies access to the error buffer length
 
-extern uint8_t ops_scratch[33]; /// scratch space for use in fileops code
+/* scratch space for use in fileops code, also the LFN buffer of f_readdir */
+#if _MAX_LFN_LENGTH + 1 > 33
+#  define OPS_SCRATCH_SIZE (_MAX_LFN_LENGTH + 1)
+#else
+#  define OPS_SCRATCH_SIZE 33
+#endif
+extern uint8_t ops_scratch[OPS_SCRATCH_SIZE];
 
 /* Initializes the buffer structures */
 void buffers_init(void);

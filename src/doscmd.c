@@ -2116,7 +2116,7 @@ static void parse_xcommand(void) {
     write_configuration();
     set_error_ts(ERROR_STATUS,MD_CUR_ADDRESS,0);
 #ifdef CONFIG_MULTIDRIVE
-    /* address changes of the addressed device go to PETSD.CFG */
+    /* address changes of the addressed device go to NODISKEMU.CFG */
     md_store_address();
 #endif
     break;

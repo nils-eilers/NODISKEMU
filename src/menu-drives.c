@@ -18,7 +18,7 @@
 
    menu-drives.c: The "Configure drives" menu of the multi-drive support
 
-   Shows all devices and drives of PETSD.CFG, lets the user change
+   Shows all devices and drives of NODISKEMU.CFG, lets the user change
    addresses, add and remove drives and devices and writes the file
    line by line, keeping comments. Without a configuration file the
    single legacy device is shown; as long as nothing but its address
@@ -70,7 +70,7 @@ typedef struct {
   uint8_t   sub[6];                /* submenu row -> SUB_*             */
   uint8_t   sub_entry;             /* tab index the submenu is about   */
   uint8_t   slots_used;            /* bit mask of used path slots      */
-  uint8_t   had_lines;             /* PETSD.CFG had drive lines        */
+  uint8_t   had_lines;             /* NODISKEMU.CFG had drive lines        */
   uint8_t   file_exists;
   buffer_t  *bufs[1 + PATH_BUFFERS];
 } state_t;
@@ -335,17 +335,22 @@ typedef struct {
 
 static pick_t *pk;
 
+/* pick_t lives in the data area of a system buffer */
+typedef char pick_fits_buffer[(sizeof(pick_t) <= 256) ? 1 : -1];
+
 /**
  * pick_entry - find a directory or image in the current directory
  * @want_dir: 1 for the n-th directory, 0 for the n-th image
  * @n       : number of the entry, counting from 0, or 0xff to count
- * @name    : receives the name as used in PETSD.CFG, may be NULL
+ * @name    : receives the name for the display, may be NULL
  * @cluster : receives the start cluster, may be NULL
  *
- * The name is the long name if it fits into 16 characters like the
- * computer shows it, otherwise the 8.3 name (e.g. ARCHON~1.D64).
- * Hidden entries (starting with a dot) are skipped. Returns the number
- * of matching entries passed when n is not found.
+ * The display name is the long name if it fits into 16 characters like
+ * the computer shows it, otherwise the 8.3 name (e.g. ARCHON~1.D64).
+ * For NODISKEMU.CFG pk->lfn holds the full long name of the entry found
+ * afterwards, or its 8.3 name if it has none or a longer one than
+ * _MAX_LFN_LENGTH. Hidden entries (starting with a dot) are skipped.
+ * Returns the number of matching entries passed when n is not found.
  */
 static uint8_t pick_entry(uint8_t want_dir, uint8_t n, uint8_t *name,
                           uint32_t *cluster) {
@@ -375,6 +380,8 @@ static uint8_t pick_entry(uint8_t want_dir, uint8_t n, uint8_t *name,
         ustrcpy(name, fname);
       if (cluster)
         *cluster = fi.clust;
+      if (!pk->lfn[0])
+        ustrcpy(pk->lfn, fi.fname);
       return count;
     }
     if (count < 255 - PICK_FIXED - 1)
@@ -451,7 +458,7 @@ static void pick_take(md_edit_t *e, uint8_t *path) {
 /* returns 1 if a path was taken, 0 if the user went back */
 static uint8_t pick_path(md_edit_t *e) {
   buffer_t *b;
-  uint8_t  r = 0, fixed, name[CBM_NAME_LENGTH + 1];
+  uint8_t  r = 0, fixed;
   uint32_t cluster;
   uint8_t  *p;
 
@@ -501,12 +508,12 @@ static uint8_t pick_path(md_edit_t *e) {
     r -= fixed;
     if (r < pk->ndirs) {
       /* into a directory */
-      pick_entry(1, r, name, &cluster);
+      pick_entry(1, r, NULL, &cluster);
       if (pk->depth == PICK_DEPTH) {
         lcd_clear();
         lcd_puts_P(PSTR("Too deep\n\nPress any key"));
         wait_key();
-      } else if (!pick_append(pk->path, name)) {
+      } else if (!pick_append(pk->path, pk->lfn)) {
         pk->parent[pk->depth++] = pk->cluster;
         pk->cluster = cluster;
         pick_count();
@@ -516,8 +523,8 @@ static uint8_t pick_path(md_edit_t *e) {
       r += fixed;
     } else {
       /* an image */
-      pick_entry(0, r - pk->ndirs, name, NULL);
-      if (!pick_append(pk->path, name)) {
+      pick_entry(0, r - pk->ndirs, NULL, NULL);
+      if (!pick_append(pk->path, pk->lfn)) {
         pick_take(e, pk->path);
         taken = 1;
         break;

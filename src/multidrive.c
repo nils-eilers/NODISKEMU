@@ -18,7 +18,7 @@
 
    multidrive.c: Multi-drive support
 
-   The configuration file PETSD.CFG in the root directory of the card
+   The configuration file NODISKEMU.CFG in the root directory of the card
    assigns a directory or disk image to each drive, one per line:
 
      # comment
@@ -26,10 +26,11 @@
      8:1 = /GAMES/ARCHON.D64
      9:0 = /WORK
 
-   Each configured drive gets its own slot in partition[]. All slots
-   share the FAT volume of the first partition on the card. Without a
-   configuration file nothing changes and the legacy single drive
-   behaviour is kept.
+   Paths use the names as a PC shows them, long names in full; case
+   does not matter. Each configured drive gets its own slot in
+   partition[]. All slots share the FAT volume of the first partition
+   on the card. Without a configuration file nothing changes and the
+   legacy single drive behaviour is kept.
 
 */
 
@@ -59,10 +60,6 @@ uint8_t     md_drive_given;
 
 #if MD_MAX_SLOTS >= CONFIG_MAX_PARTITIONS
 #  error CONFIG_MAX_PARTITIONS must be larger than MD_MAX_DEVICES * MD_DRIVES
-#endif
-
-#if MD_MAX_SLOTS > 9
-#  error The slot number must fit into a single digit for do_chdir
 #endif
 
 /**
@@ -169,25 +166,6 @@ static md_device_t *get_device(uint8_t address) {
   return NULL;
 }
 
-/**
- * cfg2pet - convert a path from the configuration file to PETSCII
- * @buf: 0-terminated string, converted in place
- *
- * Unlike asc2pet both upper and lower case letters become unshifted
- * PETSCII letters, just like a path typed on a C64. FAT names are
- * matched without case anyway, but check_imageext only recognizes
- * unshifted extensions, so "ARCHON.D64" must not turn into shifted
- * characters.
- */
-static void cfg2pet(uint8_t *buf) {
-  for (; *buf; buf++) {
-    if (*buf >= 'a' && *buf <= 'z')
-      *buf -= 'a' - 'A';
-    else if (*buf == '~')
-      *buf = 255;
-  }
-}
-
 /* Start of a drive line: "<address> : <drive> = <path>" */
 typedef struct {
   uint8_t  address;
@@ -248,6 +226,79 @@ static void strip_trailing(uint8_t *str) {
 }
 
 /**
+ * resolve_path - point a drive slot to the directory or image of a path
+ * @slot: partition slot, already reset to the root directory
+ * @p   : 0-terminated path from the configuration file, ASCII; it is
+ *        modified while it is resolved, but restored afterwards
+ *
+ * The path is resolved by FatFs itself, so every component is matched
+ * against the long name as a PC shows it (without regard to case) and
+ * against the 8.3 name, without the 16 character limit of CBM names.
+ * A path that ends in a disk image mounts it like CD does. Returns 0
+ * on success, 1 with the error set otherwise: a plain file that is
+ * neither a directory nor an image is no drive (64, FILE TYPE MISMATCH).
+ */
+static uint8_t resolve_path(uint8_t slot, uint8_t *p) {
+  FATFS       *fs = &fatvol[0];
+  FILINFO      fi;
+  path_t       path;
+  cbmdirent_t  dent;
+  uint8_t     *end, *slash;
+  FRESULT      res;
+
+  path.part    = slot;
+  path.dir.fat = 0;
+  fi.lfn       = NULL;
+  fs->curr_dir = 0;
+
+  while (*p == '/')
+    p++;
+  end = p + ustrlen(p);
+  while (end > p && end[-1] == '/')
+    *--end = 0;
+
+  if (*p) {
+    res = f_stat(fs, p, &fi);
+    if (res != FR_OK) {
+      parse_error(res, 1);
+      return 1;
+    }
+
+    if (fi.fattrib & AM_DIR) {
+      path.dir.fat = fi.clust;
+
+    } else if (check_imageext(fi.fname) != IMG_UNKNOWN) {
+      /* mount the image from its directory, by its 8.3 name */
+      memset(&dent, 0, sizeof(dent));
+      dent.typeflags = TYPE_PRG;
+      ustrcpy(dent.name, fi.fname);
+      ustrcpy(dent.pvt.fat.realname, fi.fname);
+
+      slash = ustrrchr(p, '/');
+      if (slash) {
+        *slash = 0;
+        res = f_stat(fs, p, &fi);
+        *slash = '/';
+        if (res != FR_OK) {
+          parse_error(res, 1);
+          return 1;
+        }
+        path.dir.fat = fi.clust;
+      }
+      if (fat_chdir(&path, &dent))
+        return 1;
+
+    } else {
+      set_error(ERROR_FILE_TYPE_MISMATCH);
+      return 1;
+    }
+  }
+
+  update_current_dir(&path);
+  return 0;
+}
+
+/**
  * apply_line - parse one line of the configuration file
  * @line : 0-terminated line, ASCII
  * @slot : next free partition slot
@@ -269,26 +320,13 @@ static uint8_t apply_line(uint8_t *line, uint8_t slot) {
   if (dev == NULL || dev->slot[h.drive] != MD_NO_SLOT)
     return 0;
 
-  /* Build a legacy CD string in front of the path: "<slot+1>//path" */
-  /* At least four characters ("8:0=") precede the path.              */
-  if (*path == '/') {
-    path -= 2;
-  } else {
-    path -= 3;
-    path[2] = '/';
-  }
-  path[0] = '1' + slot;
-  path[1] = '/';
-  cfg2pet(path + 1);
-
   /* reset the slot to the root directory of the first FAT volume */
   partition[slot].fatfs           = &fatvol[0];
   partition[slot].fop             = &fatops;
   partition[slot].current_dir.fat = 0;
 
   set_error(ERROR_OK);
-  do_chdir(path);
-  if (current_error != ERROR_OK) {
+  if (resolve_path(slot, path)) {
     if (partition[slot].fop != &fatops)
       image_unmount(slot);
     partition[slot].fop = &fatops;
@@ -344,7 +382,7 @@ static uint8_t read_line(FIL *fh, uint32_t *pos) {
 }
 
 /**
- * md_edit_load - read the drive lines of PETSD.CFG for editing
+ * md_edit_load - read the drive lines of NODISKEMU.CFG for editing
  * @tab   : table to fill, path pointers set by the caller
  * @max   : number of entries in tab
  * @exists: set to 1 if the file exists
@@ -434,12 +472,12 @@ static FRESULT put_line(FIL *out, md_edit_t *e, uint8_t crlf) {
 }
 
 static const PROGMEM uint8_t cfg_header[] =
-  "# petSD+ drive configuration, written by the menu Configure drives\r\n"
+  "# NODISKEMU drive configuration, written by the menu Configure drives\r\n"
   "# Format: device:drive = path   (drive 0 or 1, path from the root)\r\n"
   "\r\n";
 
 /**
- * md_edit_save - write PETSD.CFG with changes, line by line
+ * md_edit_save - write NODISKEMU.CFG with changes, line by line
  * @tab   : changed drive lines
  * @count : number of entries in tab
  * @create: create the file if it does not exist
@@ -447,8 +485,8 @@ static const PROGMEM uint8_t cfg_header[] =
  * Lines of entries with a file address get the new address, are
  * written anew (MDE_NEWPATH) or dropped (MDE_REMOVED). Entries without
  * a file address are appended. Comments, blank lines and all other
- * lines stay as they are. The new contents go to PETSD.TMP first,
- * which replaces PETSD.CFG at the end, so a card pulled in between
+ * lines stay as they are. The new contents go to NODISKEMU.TMP first,
+ * which replaces NODISKEMU.CFG at the end, so a card pulled in between
  * leaves the old file intact. Returns 0 if successful, otherwise the
  * error channel is set.
  */
@@ -579,7 +617,7 @@ uint8_t md_edit_save(md_edit_t *tab, uint8_t count, uint8_t create) {
  * md_store_address - store an address change of the current device
  *
  * Called by XW. If U0> or M-W 119 changed the address of the addressed
- * device, the drive lines of that device in PETSD.CFG get the new
+ * device, the drive lines of that device in NODISKEMU.CFG get the new
  * address. Other devices are not touched. If another device still has
  * the new address in the file, nothing is written (30 SYNTAX ERROR),
  * as both would become one device at the next start.
@@ -657,7 +695,7 @@ static void md_load(uint8_t prev_address) {
   if (save)
     memcpy(save->data, command_buffer, sizeof(command_buffer));
 
-  /* allow the legacy partition syntax in do_chdir to reach every slot */
+  /* every slot is a valid partition while the drives are set up */
   max_part = MD_MAX_SLOTS;
   slots    = 0;
   pos      = 0;
