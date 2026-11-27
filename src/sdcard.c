@@ -348,34 +348,16 @@ DSTATUS disk_status(BYTE drv) __attribute__ ((weak, alias("sd_status")));
 
 
 /**
- * sd_initialize - initialize SD card
+ * sd_init_card - initialize a present SD card
  * @drv   : drive
  *
- * This function tries to initialize the selected SD card.
+ * Does the work for sd_initialize, see there.
  */
-DSTATUS sd_initialize(BYTE drv) {
+static DSTATUS sd_init_card(BYTE drv) {
   uint32_t parameter;
   uint16_t tries = 3;
   uint8_t  i,res;
   tick_t   timeout;
-
-  if (drv >= MAX_CARDS)
-    return STA_NOINIT | STA_NODISK;
-
-  /* skip initialisation if the card is not present */
-  if (sd_status(drv) & STA_NODISK)
-    return sd_status(drv);
-
-#ifdef CONFIG_ONBOARD_DISPLAY
-  /* Mounting probes every partition and initializes the card each time. */
-  /* Only announce it if the card is new or had an error.                */
-  bool show_progress = (disk_state != DISK_OK);
-
-  if (show_progress) {
-    lcd_clear();
-    lcd_puts_P(PSTR("Initializing\nSD card..."));
-  }
-#endif
 
 #ifdef SPI_LATE_INIT
   /* JLB: Should be in sd_init, but some uIEC versions have
@@ -505,12 +487,49 @@ DSTATUS sd_initialize(BYTE drv) {
   spi_set_speed(SPI_SPEED_FAST);
   disk_state = DISK_OK;
 
+  return sd_status(drv);
+}
+
+/**
+ * sd_initialize - initialize SD card
+ * @drv   : drive
+ *
+ * This function tries to initialize the selected SD card.
+ */
+DSTATUS sd_initialize(BYTE drv) {
+  DSTATUS res;
+
+  if (drv >= MAX_CARDS)
+    return STA_NOINIT | STA_NODISK;
+
+  /* skip initialisation if the card is not present */
+  if (sd_status(drv) & STA_NODISK)
+    return sd_status(drv);
+
 #ifdef CONFIG_ONBOARD_DISPLAY
+  /* Only announce a new card. Mounting probes every partition and     */
+  /* initializes the card each time, and a card that keeps failing is  */
+  /* retried over and over: neither should make the screen flash.      */
+  bool show_progress = (disk_state == DISK_CHANGED ||
+                        disk_state == DISK_REMOVED);
+
+  if (show_progress) {
+    lcd_clear();
+    lcd_puts_P(PSTR("Initializing\nSD card..."));
+  }
+#endif
+
+  res = sd_init_card(drv);
+
+#ifdef CONFIG_ONBOARD_DISPLAY
+  /* Restore the status screen whether or not the card could be        */
+  /* initialized. A card pulled slowly may fail half-way, and the      */
+  /* message would otherwise stay until the next card is inserted.     */
   if (show_progress)
     lcd_draw_screen(SCRN_STATUS);
 #endif
 
-  return sd_status(drv);
+  return res;
 }
 DSTATUS disk_initialize(BYTE drv) __attribute__ ((weak, alias("sd_initialize")));
 
